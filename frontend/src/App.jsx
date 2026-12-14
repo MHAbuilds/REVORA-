@@ -32,7 +32,7 @@ import BookingPage from "./BookingPage";
 import AdminDashboard from "./AdminDashboard";
 
 // API CONNECTION
-const API_URL = "http://localhost:5000/api";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // FETCH VEHICLES FROM MONGODB
 function useVehicles() {
