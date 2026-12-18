@@ -1,10 +1,11 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+
 import Admin from "../models/Admin.js";
 import Vehicle from "../models/Vehicle.js";
 import Booking from "../models/Booking.js";
+import Notification from "../models/Notification.js";
 
 // Admin login
 export const adminLogin = async (req, res) => {
@@ -117,7 +118,50 @@ export const getAllBookings = async (req, res) => {
   }
 };
 
-// Approve or reject a booking
+// View notification history
+export const getAllNotifications = async (req, res) => {
+  try {
+    const notifications = await Notification.find()
+      .populate("booking", "pickupDate returnDate totalAmount")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: notifications.length,
+      notifications
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Unable to load notification history.",
+      error: error.message
+    });
+  }
+};
+
+// Generate simulated SMS message
+const createStatusNotification = async (booking, vehicleName, status) => {
+  const messages = {
+    Confirmed: `Hi ${booking.customerName}, your REVORA booking for ${vehicleName} has been confirmed. We look forward to serving you! Booking ID: ${booking._id}`,
+
+    Rejected: `Hi ${booking.customerName}, we're sorry. Your REVORA booking request for ${vehicleName} could not be approved. Booking ID: ${booking._id}`,
+
+    Cancelled: `Hi ${booking.customerName}, your REVORA booking for ${vehicleName} has been cancelled. For assistance, please contact REVORA. Booking ID: ${booking._id}`
+  };
+
+  return Notification.create({
+    booking: booking._id,
+    customerName: booking.customerName,
+    customerPhone: booking.customerPhone,
+    vehicleName,
+    bookingStatus: status,
+    channel: "SMS (Simulated)",
+    deliveryStatus: "Simulated",
+    message: messages[status]
+  });
+};
+
+// Approve, reject or cancel a booking
 export const updateBookingStatus = async (req, res) => {
   try {
     const { status } = req.body;
@@ -146,10 +190,20 @@ export const updateBookingStatus = async (req, res) => {
       });
     }
 
-    if (booking.status === "Cancelled" || booking.status === "Rejected") {
+    if (
+      booking.status === "Cancelled" ||
+      booking.status === "Rejected"
+    ) {
       return res.status(400).json({
         success: false,
         message: "This booking is already closed and cannot be updated."
+      });
+    }
+
+    if (booking.status === status) {
+      return res.status(400).json({
+        success: false,
+        message: `This booking is already ${status.toLowerCase()}.`
       });
     }
 
@@ -176,10 +230,35 @@ export const updateBookingStatus = async (req, res) => {
     const updatedBooking = await Booking.findById(booking._id)
       .populate("vehicle", "name brand model");
 
+    // Create a simulated SMS notification.
+    // A notification failure must not undo the booking status update.
+    let notificationCreated = false;
+
+    try {
+      const vehicleName =
+        updatedBooking.vehicle?.name ||
+        updatedBooking.vehicle?.model ||
+        "your selected vehicle";
+
+      await createStatusNotification(
+        updatedBooking,
+        vehicleName,
+        status
+      );
+
+      notificationCreated = true;
+    } catch (notificationError) {
+      console.error(
+        "REVORA simulated notification creation failed:",
+        notificationError.message
+      );
+    }
+
     res.status(200).json({
       success: true,
       message: `Booking ${status.toLowerCase()} successfully.`,
-      booking: updatedBooking
+      booking: updatedBooking,
+      notificationCreated
     });
   } catch (error) {
     res.status(500).json({

@@ -6,10 +6,15 @@ import {
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  CarFront,
+  MapPin,
+  Clock3
 } from "lucide-react";
+import PickupLocationPicker from "./PickupLocationPicker";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const today = new Date();
 const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -57,6 +62,8 @@ function BookingPage() {
   const [customerEmail, setCustomerEmail] = useState(savedCustomer?.email || "");
   const [customerPhone, setCustomerPhone] = useState(savedCustomer?.phone || "");
 
+  const [pickupLocation, setPickupLocation] = useState(null);
+
   const [availability, setAvailability] = useState(null);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -64,11 +71,11 @@ function BookingPage() {
   const [message, setMessage] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
-  // Load vehicle details
   useEffect(() => {
     let active = true;
 
-    axios.get(`${API_URL}/vehicles/${vehicleId}`)
+    axios
+      .get(`${API_URL}/vehicles/${vehicleId}`)
       .then((response) => {
         if (active) {
           setVehicle(response.data.vehicle || response.data);
@@ -92,7 +99,6 @@ function BookingPage() {
     };
   }, [vehicleId]);
 
-  // Calculate rental days
   const estimatedDays = useMemo(() => {
     if (!pickupDate || !returnDate || returnDate <= pickupDate) {
       return 0;
@@ -108,7 +114,6 @@ function BookingPage() {
     ? estimatedDays * Number(vehicle.pricePerDay)
     : 0;
 
-  // Update rental dates
   function updateDates(type, value) {
     if (type === "pickup") {
       setPickupDate(value);
@@ -125,7 +130,6 @@ function BookingPage() {
     setBookingSuccess(null);
   }
 
-  // Check vehicle availability
   async function checkAvailability(event) {
     event.preventDefault();
 
@@ -166,7 +170,6 @@ function BookingPage() {
     }
   }
 
-  // Submit booking with optional customer authentication
   async function submitBooking(event) {
     event.preventDefault();
 
@@ -180,7 +183,20 @@ function BookingPage() {
       return;
     }
 
-    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) {
+    if (
+      !pickupLocation?.address ||
+      !Number.isFinite(pickupLocation.latitude) ||
+      !Number.isFinite(pickupLocation.longitude)
+    ) {
+      setMessage("Please select your preferred pickup location on the map.");
+      return;
+    }
+
+    if (
+      !customerName.trim() ||
+      !customerEmail.trim() ||
+      !customerPhone.trim()
+    ) {
       setMessage("Please enter all your contact details.");
       return;
     }
@@ -194,7 +210,8 @@ function BookingPage() {
         customerEmail: customerEmail.trim(),
         customerPhone: customerPhone.trim(),
         pickupDate,
-        returnDate
+        returnDate,
+        pickupLocation
       };
 
       const config = customerToken
@@ -243,6 +260,244 @@ function BookingPage() {
         <h2>Vehicle not found</h2>
         <p>{message}</p>
         <Link to="/fleet">Back to fleet</Link>
+      </main>
+    );
+  }
+
+  // FULL-SCREEN BOOKING SUCCESS PAGE
+  if (bookingSuccess) {
+    return (
+      <main
+        style={{
+          minHeight: "85vh",
+          background: "linear-gradient(135deg, #f2f7ff 0%, #ffffff 55%, #eaf3ff 100%)",
+          padding: "55px 20px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxSizing: "border-box"
+        }}
+      >
+        <section
+          style={{
+            width: "100%",
+            maxWidth: 680,
+            background: "#fff",
+            borderRadius: 24,
+            padding: "clamp(25px, 5vw, 48px)",
+            textAlign: "center",
+            boxShadow: "0 18px 55px rgba(23,59,112,.12)",
+            boxSizing: "border-box"
+          }}
+        >
+          <div
+            style={{
+              width: 94,
+              height: 94,
+              borderRadius: "50%",
+              background: "#e7f8ee",
+              color: "#159653",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 22px"
+            }}
+          >
+            <CheckCircle2 size={58} strokeWidth={1.8} />
+          </div>
+
+          <p
+            style={{
+              color: "#159653",
+              fontWeight: 800,
+              letterSpacing: 2,
+              fontSize: 12,
+              margin: "0 0 12px"
+            }}
+          >
+            BOOKING REQUEST RECEIVED
+          </p>
+
+          <h1
+            style={{
+              color: "#173B70",
+              fontSize: "clamp(30px, 6vw, 43px)",
+              margin: "0 0 14px",
+              lineHeight: 1.15
+            }}
+          >
+            Congratulations!
+          </h1>
+
+          <h2
+            style={{
+              color: "#263f60",
+              fontSize: "clamp(17px, 3vw, 21px)",
+              margin: "0 0 12px"
+            }}
+          >
+            Your booking request has been placed successfully!
+          </h2>
+
+          <p
+            style={{
+              color: "#64748b",
+              lineHeight: 1.7,
+              margin: "0 auto 28px",
+              maxWidth: 480
+            }}
+          >
+            Thank you for choosing REVORA. Your journey starts with us!
+            Our team will review your request and update you once it is approved.
+          </p>
+
+          <div
+            style={{
+              background: "#f5f8fd",
+              border: "1px solid #e3ebf6",
+              borderRadius: 16,
+              padding: 20,
+              textAlign: "left",
+              marginBottom: 22
+            }}
+          >
+            <h3
+              style={{
+                color: "#173B70",
+                margin: "0 0 17px",
+                fontSize: 17
+              }}
+            >
+              Booking summary
+            </h3>
+
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 15 }}>
+              <CarFront color="#3478C9" size={21} />
+              <div>
+                <div style={{ color: "#718096", fontSize: 12 }}>VEHICLE</div>
+                <strong style={{ color: "#173B70" }}>{vehicle.name}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 15 }}>
+              <CalendarDays color="#3478C9" size={21} />
+              <div>
+                <div style={{ color: "#718096", fontSize: 12 }}>RENTAL DATES</div>
+                <strong style={{ color: "#173B70" }}>
+                  {new Date(`${bookingSuccess.pickupDate || pickupDate}T00:00:00`).toLocaleDateString("en-IN")} –{" "}
+                  {new Date(`${bookingSuccess.returnDate || returnDate}T00:00:00`).toLocaleDateString("en-IN")}
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 15 }}>
+              <MapPin color="#3478C9" size={21} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: "#718096", fontSize: 12 }}>PREFERRED PICKUP LOCATION</div>
+                <strong style={{ color: "#173B70", overflowWrap: "anywhere" }}>
+                  {bookingSuccess.pickupLocation?.address || pickupLocation?.address}
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ borderTop: "1px solid #dce5f0", paddingTop: 15 }}>
+              <div style={{ color: "#718096", fontSize: 12 }}>BOOKING ID</div>
+              <strong style={{ color: "#173B70", overflowWrap: "anywhere" }}>
+                {bookingSuccess._id}
+              </strong>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 17 }}>
+              <div>
+                <div style={{ color: "#718096", fontSize: 12 }}>TOTAL AMOUNT</div>
+                <strong style={{ color: "#173B70", fontSize: 23 }}>
+                  ₹{Number(bookingSuccess.totalAmount).toLocaleString("en-IN")}
+                </strong>
+              </div>
+
+              <div style={{ textAlign: "right" }}>
+                <div style={{ color: "#718096", fontSize: 12 }}>CURRENT STATUS</div>
+                <span
+                  style={{
+                    display: "inline-block",
+                    marginTop: 5,
+                    background: "#fff3d6",
+                    color: "#946200",
+                    padding: "7px 13px",
+                    borderRadius: 20,
+                    fontWeight: 800,
+                    fontSize: 13
+                  }}
+                >
+                  {bookingSuccess.status || "Pending"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              alignItems: "flex-start",
+              textAlign: "left",
+              background: "#eef5ff",
+              borderRadius: 12,
+              padding: 15,
+              marginBottom: 25
+            }}
+          >
+            <Clock3 size={21} color="#3478C9" style={{ flexShrink: 0, marginTop: 2 }} />
+            <p style={{ color: "#345477", fontSize: 13, lineHeight: 1.6, margin: 0 }}>
+              <strong>What's next?</strong> Our team will review your booking request.
+              You'll receive an SMS once your booking is approved.
+              Your preferred pickup location will also be reviewed by REVORA.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: 12
+            }}
+          >
+            {customerToken && (
+              <Link
+                to="/my-bookings"
+                style={{
+                  background: "#173B70",
+                  color: "#fff",
+                  padding: "13px 22px",
+                  borderRadius: 9,
+                  textDecoration: "none",
+                  fontWeight: 800
+                }}
+              >
+                View My Bookings
+              </Link>
+            )}
+
+            <Link
+              to="/fleet"
+              style={{
+                background: "#3478C9",
+                color: "#fff",
+                padding: "13px 22px",
+                borderRadius: 9,
+                textDecoration: "none",
+                fontWeight: 800
+              }}
+            >
+              Explore More Vehicles
+            </Link>
+          </div>
+
+          <p style={{ color: "#94a3b8", fontSize: 12, marginTop: 25 }}>
+            Thank you for being a part of REVORA.
+          </p>
+        </section>
       </main>
     );
   }
@@ -307,7 +562,6 @@ function BookingPage() {
             alignItems: "start"
           }}
         >
-          {/* Vehicle details */}
           <section
             style={{
               background: "#fff",
@@ -326,7 +580,7 @@ function BookingPage() {
               style={{
                 width: "100%",
                 height: 245,
-                objectFit: "cover",
+                objectFit: "contain",
                 borderRadius: 12,
                 background: "#eaf2fc"
               }}
@@ -376,7 +630,6 @@ function BookingPage() {
             </div>
           </section>
 
-          {/* Booking form */}
           <section
             style={{
               background: "#fff",
@@ -461,7 +714,7 @@ function BookingPage() {
                   color: "#fff",
                   fontWeight: 800,
                   cursor: "pointer",
-                  opacity: checking ? .7 : 1
+                  opacity: checking ? 0.7 : 1
                 }}
               >
                 {checking ? "Checking..." : "Check Availability"}
@@ -504,7 +757,6 @@ function BookingPage() {
               </p>
             )}
 
-            {/* Customer details */}
             {availability?.available && !bookingSuccess && (
               <form
                 onSubmit={submitBooking}
@@ -515,7 +767,16 @@ function BookingPage() {
                 }}
               >
                 <h2 style={{ color: "#173B70", marginTop: 0 }}>
-                  2. Your details
+                  2. Your pickup location
+                </h2>
+
+                <PickupLocationPicker
+                  value={pickupLocation}
+                  onChange={setPickupLocation}
+                />
+
+                <h2 style={{ color: "#173B70", marginTop: 28 }}>
+                  3. Your details
                 </h2>
 
                 {customerToken && (
@@ -536,7 +797,6 @@ function BookingPage() {
                 <div style={{ display: "grid", gap: 14 }}>
                   <div>
                     <label style={labelStyle}>FULL NAME</label>
-
                     <input
                       style={fieldStyle}
                       value={customerName}
@@ -548,7 +808,6 @@ function BookingPage() {
 
                   <div>
                     <label style={labelStyle}>EMAIL ADDRESS</label>
-
                     <input
                       style={fieldStyle}
                       type="email"
@@ -561,7 +820,6 @@ function BookingPage() {
 
                   <div>
                     <label style={labelStyle}>PHONE NUMBER</label>
-
                     <input
                       style={fieldStyle}
                       type="tel"
@@ -586,65 +844,12 @@ function BookingPage() {
                     color: "#fff",
                     fontWeight: 800,
                     cursor: "pointer",
-                    opacity: submitting ? .7 : 1
+                    opacity: submitting ? 0.7 : 1
                   }}
                 >
                   {submitting ? "Submitting..." : "Confirm Booking Request"}
                 </button>
               </form>
-            )}
-
-            {/* Booking success */}
-            {bookingSuccess && (
-              <div
-                style={{
-                  marginTop: 22,
-                  padding: 18,
-                  borderRadius: 12,
-                  background: "#eaf8ef",
-                  color: "#176b3a"
-                }}
-              >
-                <CheckCircle2 size={28} />
-
-                <h3 style={{ margin: "8px 0" }}>
-                  Booking request submitted!
-                </h3>
-
-                <p style={{ margin: "5px 0" }}>
-                  Booking ID: {bookingSuccess._id}
-                </p>
-
-                <p style={{ margin: "5px 0" }}>
-                  Status: <strong>{bookingSuccess.status}</strong>
-                </p>
-
-                <p style={{ margin: "5px 0" }}>
-                  Total: <strong>₹{Number(bookingSuccess.totalAmount).toLocaleString("en-IN")}</strong>
-                </p>
-
-                <p style={{ marginTop: 10 }}>
-                  Your request is pending confirmation.
-                </p>
-
-                {customerToken && (
-                  <p>
-                    <Link
-                      to="/my-bookings"
-                      style={{ color: "#176b3a", fontWeight: 800 }}
-                    >
-                      View My Bookings
-                    </Link>
-                  </p>
-                )}
-
-                <Link
-                  to="/fleet"
-                  style={{ color: "#176b3a", fontWeight: 800 }}
-                >
-                  Browse more vehicles
-                </Link>
-              </div>
             )}
 
             <p

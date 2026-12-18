@@ -1,8 +1,8 @@
-
 import mongoose from "mongoose";
 import Booking from "../models/Booking.js";
 import Vehicle from "../models/Vehicle.js";
 import Customer from "../models/Customer.js";
+import { sendBookingNotification } from "../utils/sendBookingNotification.js";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -43,6 +43,40 @@ const findConflictingBooking = (vehicleId, start, end) => {
     pickupDate: { $lt: end },
     returnDate: { $gt: start }
   });
+};
+
+// Validate pickup location
+const validatePickupLocation = (location) => {
+  if (!location || typeof location !== "object") {
+    return null;
+  }
+
+  const address =
+    typeof location.address === "string"
+      ? location.address.trim()
+      : "";
+
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+
+  if (
+    !address ||
+    address.length > 500 ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+
+  return {
+    address,
+    latitude,
+    longitude
+  };
 };
 
 // GET /api/bookings/availability
@@ -114,8 +148,18 @@ export const createBooking = async (req, res) => {
       customerEmail,
       customerPhone,
       pickupDate,
-      returnDate
+      returnDate,
+      pickupLocation
     } = req.body;
+
+    const validPickupLocation = validatePickupLocation(pickupLocation);
+
+    if (!validPickupLocation) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid pickup location using the map."
+      });
+    }
 
     // Find logged-in customer, if authenticated
     let linkedCustomer = null;
@@ -193,7 +237,7 @@ export const createBooking = async (req, res) => {
     // Calculate total on the server
     const totalAmount = dates.totalDays * vehicle.pricePerDay;
 
-    // Save booking
+    // Save booking first
     const booking = await Booking.create({
       vehicle: vehicle._id,
       customer: linkedCustomer?._id || null,
@@ -212,10 +256,21 @@ export const createBooking = async (req, res) => {
 
       pickupDate: dates.start,
       returnDate: dates.end,
+      pickupLocation: validPickupLocation,
       totalDays: dates.totalDays,
       totalAmount,
       status: "Pending"
     });
+
+    // Send admin notification without affecting the saved booking
+    try {
+      await sendBookingNotification({ booking, vehicle });
+    } catch (emailError) {
+      console.error(
+        "REVORA admin booking email failed:",
+        emailError.message
+      );
+    }
 
     return res.status(201).json({
       success: true,
@@ -223,6 +278,8 @@ export const createBooking = async (req, res) => {
       booking
     });
   } catch (error) {
+    console.error("Create booking error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to create booking.",

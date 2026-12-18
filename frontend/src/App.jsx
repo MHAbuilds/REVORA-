@@ -31,10 +31,9 @@ import "./App.css";
 import BookingPage from "./BookingPage";
 import AdminDashboard from "./AdminDashboard";
 
-// API CONNECTION
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-// FETCH VEHICLES FROM MONGODB
 function useVehicles() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -57,9 +56,7 @@ function useVehicles() {
         }
       })
       .finally(() => {
-        if (isMounted) {
-          setLoading(false);
-        }
+        if (isMounted) setLoading(false);
       });
 
     return () => {
@@ -71,7 +68,6 @@ function useVehicles() {
 }
 
 // NAVBAR
-
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -80,15 +76,17 @@ function Navbar() {
   return (
     <header className="navbar">
       <Link to="/" className="brand" onClick={closeMenu}>
-        <span className="brand-icon">
-          <CarFront size={25} />
-        </span>
-        <span>
-          <span className="brand-name">REVORA</span>
-          <span className="brand-tagline">
-            YOUR JOURNEY. YOUR CHOICE.
-          </span>
-        </span>
+        <img
+          src="/images/revora-logo.png"
+          alt="REVORA - Your Journey. Your Choice."
+          style={{
+            height: "48px",
+            width: "auto",
+            maxWidth: "210px",
+            objectFit: "contain",
+            display: "block",
+          }}
+        />
       </Link>
 
       <button
@@ -120,21 +118,22 @@ function Navbar() {
   );
 }
 
-
 // FOOTER
 function Footer() {
   return (
     <footer className="footer" id="contact">
       <Link to="/" className="brand footer-brand">
-        <span className="brand-icon">
-          <CarFront size={25} />
-        </span>
-        <span>
-          <span className="brand-name">REVORA</span>
-          <span className="brand-tagline">
-            YOUR JOURNEY. YOUR CHOICE.
-          </span>
-        </span>
+        <img
+          src="/images/revora-logo.png"
+          alt="REVORA - Your Journey. Your Choice."
+          style={{
+            height: "48px",
+            width: "auto",
+            maxWidth: "210px",
+            objectFit: "contain",
+            display: "block",
+          }}
+        />
       </Link>
 
       <p>Premium journeys. Memorable destinations.</p>
@@ -148,7 +147,11 @@ function Footer() {
 }
 
 // VEHICLE CARD
-function VehicleCard({ vehicle }) {
+function VehicleCard({ vehicle, bookingQuery = "" }) {
+  const bookingLink = `/book/${vehicle._id}${
+    bookingQuery ? `?${bookingQuery}` : ""
+  }`;
+
   return (
     <article className="vehicle-card">
       <div className="vehicle-image">
@@ -163,7 +166,7 @@ function VehicleCard({ vehicle }) {
         </span>
 
         <Link
-          to={`/book/${vehicle._id}`}
+          to={bookingLink}
           className="vehicle-arrow"
           aria-label={`Book ${vehicle.name}`}
         >
@@ -200,7 +203,7 @@ function VehicleCard({ vehicle }) {
             <span>/ day</span>
           </div>
 
-          <Link to={`/book/${vehicle._id}`} className="book-button">
+          <Link to={bookingLink} className="book-button">
             View Details <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -212,7 +215,6 @@ function VehicleCard({ vehicle }) {
 // HOME PAGE
 function HomePage() {
   const navigate = useNavigate();
-
   const { vehicles, loading, error } = useVehicles();
 
   const [location, setLocation] = useState("");
@@ -222,6 +224,11 @@ function HomePage() {
   const today = new Date().toISOString().split("T")[0];
 
   function handleSearch() {
+    if (pickup && pickup < today) {
+      alert("Pickup date cannot be in the past.");
+      return;
+    }
+
     if (pickup && returnDate && returnDate <= pickup) {
       alert("Return date must be after the pickup date.");
       return;
@@ -246,7 +253,6 @@ function HomePage() {
 
   return (
     <>
-      {/* HERO SECTION */}
       <section className="hero" id="home">
         <div className="hero-overlay" />
 
@@ -300,7 +306,7 @@ function HomePage() {
         </div>
       </section>
 
-      {/* SEARCH SECTION */}
+      {/* HOMEPAGE SEARCH */}
       <section className="search-section">
         <div className="search-heading">
           <span className="section-kicker">
@@ -470,26 +476,39 @@ function HomePage() {
 // FLEET PAGE
 function FleetPage() {
   const [searchParams] = useSearchParams();
-
   const { vehicles, loading, error } = useVehicles();
 
-  const [search, setSearch] = useState(
-    searchParams.get("location") || ""
-  );
+  // Location is a pickup preference, NOT a vehicle search term.
+  const pickupLocation = searchParams.get("location") || "";
+  const pickup = searchParams.get("pickup") || "";
+  const returnDate = searchParams.get("return") || "";
 
+  const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Vehicles");
 
-  const pickup = searchParams.get("pickup");
-  const returnDate = searchParams.get("return");
+  const bookingParams = new URLSearchParams();
 
-  // SEARCH AND FILTER VEHICLES
+  if (pickupLocation) {
+    bookingParams.set("location", pickupLocation);
+  }
+
+  if (pickup) {
+    bookingParams.set("pickup", pickup);
+  }
+
+  if (returnDate) {
+    bookingParams.set("return", returnDate);
+  }
+
+  const bookingQuery = bookingParams.toString();
+
   const filteredVehicles = vehicles.filter((vehicle) => {
     const searchText = search.toLowerCase().trim();
 
     const matchesSearch =
-      vehicle.name.toLowerCase().includes(searchText) ||
-      vehicle.brand.toLowerCase().includes(searchText) ||
-      vehicle.model.toLowerCase().includes(searchText);
+      vehicle.name?.toLowerCase().includes(searchText) ||
+      vehicle.brand?.toLowerCase().includes(searchText) ||
+      vehicle.model?.toLowerCase().includes(searchText);
 
     const matchesCategory =
       category === "All Vehicles" ||
@@ -504,7 +523,6 @@ function FleetPage() {
 
   return (
     <>
-      {/* FLEET HERO */}
       <section className="fleet-hero">
         <span className="section-kicker">
           THE REVORA COLLECTION
@@ -523,7 +541,6 @@ function FleetPage() {
         </div>
       </section>
 
-      {/* FLEET LISTING */}
       <section className="fleet-page-section">
         <div className="fleet-toolbar">
           <div>
@@ -570,20 +587,20 @@ function FleetPage() {
           </div>
         </div>
 
-        {/* SELECTED DATES */}
-        {(pickup || returnDate) && (
+        {(pickupLocation || pickup || returnDate) && (
           <div className="selected-dates">
-            <CalendarDays size={17} />
+            <MapPin size={17} />
 
             <span>
-              Your selected dates:{" "}
-              {pickup || "Pickup not selected"} —{" "}
-              {returnDate || "Return not selected"}
+              {pickupLocation && (
+                <>Pickup location: <strong>{pickupLocation}</strong>. </>
+              )}
+              {pickup && <>Pickup date: {pickup}. </>}
+              {returnDate && <>Return date: {returnDate}.</>}
             </span>
           </div>
         )}
 
-        {/* VEHICLE GRID */}
         <div className="vehicle-grid fleet-page-grid">
           {loading ? (
             <p>Loading vehicles...</p>
@@ -594,6 +611,7 @@ function FleetPage() {
               <VehicleCard
                 key={vehicle._id}
                 vehicle={vehicle}
+                bookingQuery={bookingQuery}
               />
             ))
           ) : (
@@ -624,7 +642,6 @@ function FleetPage() {
 }
 
 // MAIN CUSTOMER APP LAYOUT
-
 function AppLayout() {
   return (
     <div className="app">
@@ -636,14 +653,10 @@ function AppLayout() {
         <Route path="/book/:vehicleId" element={<BookingPage />} />
         <Route path="/contact" element={<ContactPage />} />
 
-        {/* Customer Authentication */}
         <Route path="/login" element={<CustomerAuthPage />} />
         <Route path="/register" element={<CustomerAuthPage />} />
-
-        {/* Customer Bookings */}
         <Route path="/my-bookings" element={<MyBookingsPage />} />
 
-        {/* Keep wildcard route last */}
         <Route path="*" element={<HomePage />} />
       </Routes>
 
@@ -652,16 +665,12 @@ function AppLayout() {
   );
 }
 
-
 // APP ENTRY
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* ADMIN DASHBOARD - SEPARATE FROM CUSTOMER LAYOUT */}
         <Route path="/admin" element={<AdminDashboard />} />
-
-        {/* CUSTOMER WEBSITE */}
         <Route path="/*" element={<AppLayout />} />
       </Routes>
     </BrowserRouter>
@@ -669,3 +678,4 @@ function App() {
 }
 
 export default App;
+ 

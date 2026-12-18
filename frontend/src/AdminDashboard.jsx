@@ -15,7 +15,11 @@ import {
   Phone,
   UserRound,
   CalendarCheck,
-  AlertCircle
+  AlertCircle,
+  MapPin,
+  ExternalLink,
+  Bell,
+  MessageSquareText
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -27,6 +31,18 @@ const formatDate = (date) => {
     day: "2-digit",
     month: "short",
     year: "numeric"
+  });
+};
+
+const formatDateTime = (date) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
   });
 };
 
@@ -42,6 +58,8 @@ function AdminDashboard() {
   const [password, setPassword] = useState("");
   const [stats, setStats] = useState({});
   const [bookings, setBookings] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+
   const [loading, setLoading] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [error, setError] = useState("");
@@ -51,8 +69,10 @@ function AdminDashboard() {
   const logout = () => {
     localStorage.removeItem("revoraAdminToken");
     localStorage.removeItem("revoraAdmin");
+
     setToken("");
     setBookings([]);
+    setNotifications([]);
     setStats({});
     setPassword("");
     setError("");
@@ -82,6 +102,7 @@ function AdminDashboard() {
       }
 
       localStorage.setItem("revoraAdminToken", receivedToken);
+
       localStorage.setItem(
         "revoraAdmin",
         JSON.stringify(response.data.admin || {})
@@ -113,19 +134,36 @@ function AdminDashboard() {
         }
       };
 
-      const [statsResponse, bookingsResponse] = await Promise.all([
+      const [
+        statsResponse,
+        bookingsResponse,
+        notificationsResponse
+      ] = await Promise.all([
         axios.get(`${API_URL}/admin/dashboard`, config),
-        axios.get(`${API_URL}/admin/bookings`, config)
+        axios.get(`${API_URL}/admin/bookings`, config),
+        axios.get(`${API_URL}/admin/notifications`, config)
       ]);
 
-      const statsData = statsResponse.data.stats || statsResponse.data;
+      const statsData =
+        statsResponse.data.stats || statsResponse.data;
+
       const bookingsData =
         bookingsResponse.data.bookings || bookingsResponse.data;
 
+      const notificationsData =
+        notificationsResponse.data.notifications ||
+        notificationsResponse.data;
+
       setStats(statsData);
       setBookings(Array.isArray(bookingsData) ? bookingsData : []);
+      setNotifications(
+        Array.isArray(notificationsData) ? notificationsData : []
+      );
     } catch (err) {
-      if (err.response?.status === 401 || err.response?.status === 403) {
+      if (
+        err.response?.status === 401 ||
+        err.response?.status === 403
+      ) {
         handleUnauthorized();
       } else {
         setError(
@@ -158,7 +196,7 @@ function AdminDashboard() {
     setSuccess("");
 
     try {
-      await axios.patch(
+      const response = await axios.patch(
         `${API_URL}/admin/bookings/${bookingId}/status`,
         { status },
         {
@@ -168,10 +206,22 @@ function AdminDashboard() {
         }
       );
 
-      setSuccess(`Booking successfully ${action}.`);
+      if (response.data.notificationCreated) {
+        setSuccess(
+          `Booking successfully ${action}. A simulated SMS notification has been recorded.`
+        );
+      } else {
+        setSuccess(
+          `Booking successfully ${action}. Notification record could not be created.`
+        );
+      }
+
       await loadDashboard();
     } catch (err) {
-      if (err.response?.status === 401 || err.response?.status === 403) {
+      if (
+        err.response?.status === 401 ||
+        err.response?.status === 403
+      ) {
         handleUnauthorized();
       } else {
         setError(
@@ -211,10 +261,14 @@ function AdminDashboard() {
     return (
       <div style={styles.loginPage}>
         <form onSubmit={login} style={styles.loginCard}>
-          <div style={styles.logo}>REVORA<span>.</span></div>
+          <div style={styles.logo}>
+            REVORA<span>.</span>
+          </div>
+
           <p style={styles.loginTag}>ADMINISTRATION PORTAL</p>
 
           <h1 style={styles.loginHeading}>Welcome back</h1>
+
           <p style={styles.muted}>
             Sign in to manage your vehicle rental bookings.
           </p>
@@ -222,6 +276,7 @@ function AdminDashboard() {
           {error && <div style={styles.error}>{error}</div>}
 
           <label style={styles.label}>Admin Email</label>
+
           <input
             style={styles.input}
             type="email"
@@ -232,6 +287,7 @@ function AdminDashboard() {
           />
 
           <label style={styles.label}>Password</label>
+
           <input
             style={styles.input}
             type="password"
@@ -261,7 +317,10 @@ function AdminDashboard() {
     <div style={styles.dashboard}>
       <header style={styles.header}>
         <div>
-          <div style={styles.logo}>REVORA<span>.</span></div>
+          <div style={styles.logo}>
+            REVORA<span>.</span>
+          </div>
+
           <p style={styles.headerSubtitle}>ADMIN DASHBOARD</p>
         </div>
 
@@ -282,7 +341,9 @@ function AdminDashboard() {
         <div style={styles.welcome}>
           <div>
             <p style={styles.eyebrow}>OVERVIEW</p>
+
             <h1 style={styles.heading}>Dashboard</h1>
+
             <p style={styles.muted}>
               Manage your vehicles and customer reservations.
             </p>
@@ -308,6 +369,7 @@ function AdminDashboard() {
           </div>
         )}
 
+        {/* Dashboard statistics */}
         <section style={styles.statsGrid}>
           {statCards.map((item) => {
             const Icon = item.icon;
@@ -316,22 +378,26 @@ function AdminDashboard() {
               <div key={item.label} style={styles.statCard}>
                 <div style={styles.statTop}>
                   <span style={styles.statLabel}>{item.label}</span>
+
                   <span style={styles.statIcon}>
                     <Icon size={21} />
                   </span>
                 </div>
+
                 <h2 style={styles.statValue}>{item.value}</h2>
               </div>
             );
           })}
         </section>
 
+        {/* All bookings */}
         <section style={styles.bookingSection}>
           <div style={styles.sectionHeader}>
             <div>
               <p style={styles.eyebrow}>RESERVATION MANAGEMENT</p>
               <h2 style={styles.sectionTitle}>All Bookings</h2>
             </div>
+
             <span style={styles.bookingCount}>
               {bookings.length} bookings
             </span>
@@ -349,15 +415,32 @@ function AdminDashboard() {
             <div style={styles.bookingList}>
               {bookings.map((booking) => {
                 const vehicle =
-                  booking.vehicle && typeof booking.vehicle === "object"
+                  booking.vehicle &&
+                  typeof booking.vehicle === "object"
                     ? booking.vehicle
                     : {};
 
                 const status = booking.status || "Pending";
                 const isUpdating = updatingId === booking._id;
+                const pickupLocation = booking.pickupLocation || {};
+
+                const hasPickupCoordinates =
+                  pickupLocation.latitude !== undefined &&
+                  pickupLocation.latitude !== null &&
+                  pickupLocation.longitude !== undefined &&
+                  pickupLocation.longitude !== null &&
+                  Number.isFinite(Number(pickupLocation.latitude)) &&
+                  Number.isFinite(Number(pickupLocation.longitude));
+
+                const pickupMapUrl = hasPickupCoordinates
+                  ? `https://www.google.com/maps?q=${pickupLocation.latitude},${pickupLocation.longitude}`
+                  : "";
 
                 return (
-                  <article key={booking._id} style={styles.bookingCard}>
+                  <article
+                    key={booking._id}
+                    style={styles.bookingCard}
+                  >
                     <div style={styles.bookingTop}>
                       <div>
                         <h3 style={styles.vehicleName}>
@@ -367,6 +450,7 @@ function AdminDashboard() {
                               .join(" ") ||
                             "Vehicle"}
                         </h3>
+
                         <p style={styles.bookingId}>
                           Booking ID: {booking._id}
                         </p>
@@ -412,10 +496,43 @@ function AdminDashboard() {
                       </div>
                     </div>
 
+                    <div style={styles.pickupLocation}>
+                      <div style={styles.pickupHeading}>
+                        <MapPin size={17} />
+                        <strong>Preferred Pickup Location</strong>
+                      </div>
+
+                      <p style={styles.pickupAddress}>
+                        {pickupLocation.address ||
+                          "Pickup location not available for this booking."}
+                      </p>
+
+                      {hasPickupCoordinates && (
+                        <div style={styles.pickupCoordinates}>
+                          <span>
+                            {Number(pickupLocation.latitude).toFixed(6)},{" "}
+                            {Number(pickupLocation.longitude).toFixed(6)}
+                          </span>
+
+                          <a
+                            href={pickupMapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={styles.mapLink}
+                          >
+                            View on Google Maps
+                            <ExternalLink size={13} />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
                     <div style={styles.bookingBottom}>
                       <div style={styles.amount}>
                         <span>{booking.totalDays || 0} days</span>
-                        <strong>{formatCurrency(booking.totalAmount)}</strong>
+                        <strong>
+                          {formatCurrency(booking.totalAmount)}
+                        </strong>
                       </div>
 
                       <div style={styles.actionButtons}>
@@ -459,7 +576,9 @@ function AdminDashboard() {
                         )}
 
                         {isUpdating && (
-                          <span style={styles.updating}>Updating...</span>
+                          <span style={styles.updating}>
+                            Updating...
+                          </span>
                         )}
                       </div>
                     </div>
@@ -468,6 +587,131 @@ function AdminDashboard() {
               })}
             </div>
           )}
+        </section>
+
+        {/* Notification history */}
+        <section style={styles.notificationSection}>
+          <div style={styles.sectionHeader}>
+            <div>
+              <p style={styles.eyebrow}>CUSTOMER COMMUNICATION</p>
+
+              <h2 style={styles.sectionTitle}>
+                <Bell
+                  size={22}
+                  style={{ verticalAlign: "middle", marginRight: 8 }}
+                />
+                Notifications History
+              </h2>
+
+              <p style={styles.notificationDescription}>
+                Records of SMS-style messages generated when booking
+                statuses are updated.
+              </p>
+            </div>
+
+            <span style={styles.bookingCount}>
+              {notifications.length} notifications
+            </span>
+          </div>
+
+          {loading ? (
+            <div style={styles.emptyState}>
+              Loading notifications...
+            </div>
+          ) : notifications.length === 0 ? (
+            <div style={styles.emptyState}>
+              <MessageSquareText size={35} />
+
+              <h3>No notifications yet</h3>
+
+              <p>
+                Notifications will appear here when you approve,
+                reject or cancel a booking.
+              </p>
+            </div>
+          ) : (
+            <div style={styles.notificationList}>
+              {notifications.map((notification) => (
+                <article
+                  key={notification._id}
+                  style={styles.notificationCard}
+                >
+                  <div style={styles.notificationTop}>
+                    <div style={styles.notificationIcon}>
+                      <MessageSquareText size={21} />
+                    </div>
+
+                    <div style={styles.notificationHeading}>
+                      <h3 style={styles.notificationName}>
+                        {notification.customerName || "Customer"}
+                      </h3>
+
+                      <p style={styles.notificationPhone}>
+                        <Phone size={13} />
+                        {notification.customerPhone || "—"}
+                      </p>
+                    </div>
+
+                    <span
+                      style={{
+                        ...styles.status,
+                        ...(notification.bookingStatus === "Confirmed"
+                          ? styles.confirmed
+                          : styles.rejected)
+                      }}
+                    >
+                      {notification.bookingStatus}
+                    </span>
+                  </div>
+
+                  <div style={styles.notificationMessage}>
+                    <p style={styles.messageLabel}>
+                      Generated message
+                    </p>
+
+                    <p style={styles.messageText}>
+                      {notification.message}
+                    </p>
+                  </div>
+
+                  <div style={styles.notificationFooter}>
+                    <div style={styles.notificationMeta}>
+                      <span style={styles.simulatedTag}>
+                        <Bell size={12} />
+                        SMS · Simulated
+                      </span>
+
+                      <span style={styles.deliveryStatus}>
+                        {notification.deliveryStatus || "Simulated"}
+                      </span>
+                    </div>
+
+                    <span style={styles.notificationDate}>
+                      {formatDateTime(notification.createdAt)}
+                    </span>
+                  </div>
+
+                  {notification.booking?._id && (
+                    <p style={styles.notificationBookingId}>
+                      Booking ID: {notification.booking._id}
+                    </p>
+                  )}
+
+                  {!notification.booking?._id &&
+                    notification.booking && (
+                      <p style={styles.notificationBookingId}>
+                        Booking ID: {notification.booking}
+                      </p>
+                    )}
+                </article>
+              ))}
+            </div>
+          )}
+
+          <p style={styles.simulationNote}>
+            Note: These are simulated SMS records stored in the REVORA
+            database. No actual SMS messages are sent to customers.
+          </p>
         </section>
 
         <p style={styles.bottomNote}>
@@ -488,6 +732,7 @@ const styles = {
     padding: "24px",
     fontFamily: "Inter, Arial, sans-serif"
   },
+
   loginCard: {
     background: "#FFFFFF",
     width: "100%",
@@ -496,12 +741,14 @@ const styles = {
     borderRadius: "18px",
     boxShadow: "0 15px 50px rgba(23,59,112,0.12)"
   },
+
   logo: {
     color: "#173B70",
     fontSize: "27px",
     fontWeight: 900,
     letterSpacing: "1px"
   },
+
   loginTag: {
     color: "#3478C9",
     fontSize: "11px",
@@ -509,16 +756,19 @@ const styles = {
     fontWeight: 700,
     marginTop: "8px"
   },
+
   loginHeading: {
     color: "#173B70",
     fontSize: "30px",
     margin: "30px 0 8px"
   },
+
   muted: {
     color: "#718096",
     fontSize: "14px",
     lineHeight: 1.6
   },
+
   label: {
     display: "block",
     color: "#173B70",
@@ -526,6 +776,7 @@ const styles = {
     fontWeight: 700,
     margin: "22px 0 8px"
   },
+
   input: {
     width: "100%",
     boxSizing: "border-box",
@@ -535,6 +786,7 @@ const styles = {
     fontSize: "14px",
     outlineColor: "#3478C9"
   },
+
   loginButton: {
     width: "100%",
     padding: "15px",
@@ -546,18 +798,21 @@ const styles = {
     fontWeight: 700,
     cursor: "pointer"
   },
+
   loginFooter: {
     color: "#91A0B4",
     fontSize: "11px",
     textAlign: "center",
     marginTop: "25px"
   },
+
   dashboard: {
     minHeight: "100vh",
     background: "#F4F7FC",
     fontFamily: "Inter, Arial, sans-serif",
     color: "#173B70"
   },
+
   header: {
     background: "#FFFFFF",
     padding: "18px 5%",
@@ -566,6 +821,7 @@ const styles = {
     justifyContent: "space-between",
     borderBottom: "1px solid #E6ECF4"
   },
+
   headerSubtitle: {
     color: "#8293AA",
     fontSize: "10px",
@@ -573,11 +829,13 @@ const styles = {
     margin: "3px 0 0",
     fontWeight: 700
   },
+
   headerActions: {
     display: "flex",
     gap: "10px",
     flexWrap: "wrap"
   },
+
   refreshButton: {
     display: "flex",
     alignItems: "center",
@@ -590,6 +848,7 @@ const styles = {
     cursor: "pointer",
     fontWeight: 600
   },
+
   logoutButton: {
     display: "flex",
     alignItems: "center",
@@ -602,11 +861,13 @@ const styles = {
     cursor: "pointer",
     fontWeight: 600
   },
+
   main: {
     maxWidth: "1250px",
     margin: "0 auto",
     padding: "38px 24px"
   },
+
   welcome: {
     display: "flex",
     justifyContent: "space-between",
@@ -615,6 +876,7 @@ const styles = {
     flexWrap: "wrap",
     marginBottom: "28px"
   },
+
   eyebrow: {
     color: "#3478C9",
     fontSize: "10px",
@@ -622,11 +884,13 @@ const styles = {
     letterSpacing: "2px",
     margin: "0 0 8px"
   },
+
   heading: {
     fontSize: "32px",
     margin: 0,
     color: "#173B70"
   },
+
   adminBadge: {
     display: "flex",
     alignItems: "center",
@@ -637,46 +901,55 @@ const styles = {
     fontSize: "13px",
     fontWeight: 700
   },
+
   statsGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
     gap: "17px",
     marginBottom: "35px"
   },
+
   statCard: {
     background: "#FFFFFF",
     padding: "23px",
     borderRadius: "13px",
     border: "1px solid #E8EEF6"
   },
+
   statTop: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     gap: "10px"
   },
+
   statLabel: {
     color: "#718096",
     fontSize: "13px",
     fontWeight: 600
   },
+
   statIcon: {
     background: "#EAF2FC",
     color: "#3478C9",
     padding: "10px",
     borderRadius: "9px"
   },
+
   statValue: {
     color: "#173B70",
     fontSize: "27px",
     margin: "20px 0 0"
   },
+
   bookingSection: {
     background: "#FFFFFF",
     borderRadius: "14px",
     padding: "25px",
-    border: "1px solid #E8EEF6"
+    border: "1px solid #E8EEF6",
+    marginBottom: "28px"
   },
+
   sectionHeader: {
     display: "flex",
     alignItems: "center",
@@ -685,11 +958,13 @@ const styles = {
     gap: "15px",
     marginBottom: "23px"
   },
+
   sectionTitle: {
     color: "#173B70",
     fontSize: "23px",
     margin: 0
   },
+
   bookingCount: {
     background: "#EAF2FC",
     padding: "8px 12px",
@@ -697,15 +972,18 @@ const styles = {
     fontSize: "12px",
     fontWeight: 700
   },
+
   bookingList: {
     display: "grid",
     gap: "16px"
   },
+
   bookingCard: {
     border: "1px solid #E6ECF4",
     borderRadius: "12px",
     padding: "20px"
   },
+
   bookingTop: {
     display: "flex",
     justifyContent: "space-between",
@@ -715,41 +993,49 @@ const styles = {
     borderBottom: "1px solid #EDF1F6",
     paddingBottom: "16px"
   },
+
   vehicleName: {
     margin: 0,
     fontSize: "18px",
     color: "#173B70"
   },
+
   bookingId: {
     color: "#91A0B4",
     fontSize: "10px",
     margin: "7px 0 0",
     wordBreak: "break-all"
   },
+
   status: {
     padding: "7px 12px",
     borderRadius: "20px",
     fontSize: "11px",
     fontWeight: 800
   },
+
   pending: {
     background: "#FFF5DF",
     color: "#A56B00"
   },
+
   confirmed: {
     background: "#E5F7ED",
     color: "#16804A"
   },
+
   rejected: {
     background: "#FDECEC",
     color: "#C03939"
   },
+
   detailsGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
     gap: "15px",
     padding: "18px 0"
   },
+
   detail: {
     display: "flex",
     alignItems: "center",
@@ -759,6 +1045,49 @@ const styles = {
     minWidth: 0,
     overflowWrap: "anywhere"
   },
+
+  pickupLocation: {
+    background: "#F4F8FE",
+    border: "1px solid #E1EAF6",
+    borderRadius: "9px",
+    padding: "14px",
+    marginBottom: "16px"
+  },
+
+  pickupHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    color: "#173B70",
+    fontSize: "13px"
+  },
+
+  pickupAddress: {
+    color: "#52657E",
+    fontSize: "12px",
+    lineHeight: 1.6,
+    margin: "9px 0"
+  },
+
+  pickupCoordinates: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+    flexWrap: "wrap",
+    color: "#8293AA",
+    fontSize: "11px"
+  },
+
+  mapLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
+    color: "#2468B5",
+    fontWeight: 700,
+    textDecoration: "none"
+  },
+
   bookingBottom: {
     display: "flex",
     justifyContent: "space-between",
@@ -768,6 +1097,7 @@ const styles = {
     borderTop: "1px solid #EDF1F6",
     paddingTop: "16px"
   },
+
   amount: {
     display: "flex",
     flexDirection: "column",
@@ -775,15 +1105,14 @@ const styles = {
     color: "#718096",
     fontSize: "12px"
   },
-  amountStrong: {
-    color: "#173B70"
-  },
+
   actionButtons: {
     display: "flex",
     alignItems: "center",
     gap: "9px",
     flexWrap: "wrap"
   },
+
   approveButton: {
     display: "flex",
     alignItems: "center",
@@ -797,6 +1126,7 @@ const styles = {
     fontSize: "12px",
     fontWeight: 700
   },
+
   rejectButton: {
     display: "flex",
     alignItems: "center",
@@ -810,15 +1140,162 @@ const styles = {
     fontSize: "12px",
     fontWeight: 700
   },
+
   updating: {
     color: "#718096",
     fontSize: "12px"
   },
+
   emptyState: {
     textAlign: "center",
     padding: "55px 15px",
     color: "#8293AA"
   },
+
+  notificationSection: {
+    background: "#FFFFFF",
+    borderRadius: "14px",
+    padding: "25px",
+    border: "1px solid #E8EEF6"
+  },
+
+  notificationDescription: {
+    color: "#8293AA",
+    fontSize: "12px",
+    margin: "8px 0 0",
+    lineHeight: 1.6
+  },
+
+  notificationList: {
+    display: "grid",
+    gap: "15px"
+  },
+
+  notificationCard: {
+    border: "1px solid #E1EAF6",
+    borderRadius: "12px",
+    padding: "18px",
+    background: "#FFFFFF"
+  },
+
+  notificationTop: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    flexWrap: "wrap"
+  },
+
+  notificationIcon: {
+    width: "43px",
+    height: "43px",
+    borderRadius: "10px",
+    background: "#EAF2FC",
+    color: "#3478C9",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+
+  notificationHeading: {
+    flex: 1,
+    minWidth: "150px"
+  },
+
+  notificationName: {
+    margin: 0,
+    color: "#173B70",
+    fontSize: "15px"
+  },
+
+  notificationPhone: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+    color: "#8293AA",
+    fontSize: "12px",
+    margin: "5px 0 0"
+  },
+
+  notificationMessage: {
+    background: "#F4F8FE",
+    border: "1px solid #E6ECF4",
+    borderRadius: "9px",
+    padding: "14px",
+    marginTop: "16px"
+  },
+
+  messageLabel: {
+    color: "#3478C9",
+    fontSize: "10px",
+    fontWeight: 800,
+    letterSpacing: "1px",
+    textTransform: "uppercase",
+    margin: "0 0 8px"
+  },
+
+  messageText: {
+    color: "#52657E",
+    fontSize: "13px",
+    lineHeight: 1.7,
+    margin: 0,
+    overflowWrap: "anywhere"
+  },
+
+  notificationFooter: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    flexWrap: "wrap",
+    marginTop: "14px"
+  },
+
+  notificationMeta: {
+    display: "flex",
+    alignItems: "center",
+    gap: "9px",
+    flexWrap: "wrap"
+  },
+
+  simulatedTag: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
+    background: "#EAF2FC",
+    color: "#2468B5",
+    padding: "6px 9px",
+    borderRadius: "20px",
+    fontSize: "10px",
+    fontWeight: 800
+  },
+
+  deliveryStatus: {
+    color: "#8293AA",
+    fontSize: "11px"
+  },
+
+  notificationDate: {
+    color: "#8293AA",
+    fontSize: "11px"
+  },
+
+  notificationBookingId: {
+    color: "#A0AEC0",
+    fontSize: "10px",
+    margin: "13px 0 0",
+    overflowWrap: "anywhere"
+  },
+
+  simulationNote: {
+    background: "#F4F8FE",
+    borderRadius: "8px",
+    padding: "12px",
+    color: "#718096",
+    fontSize: "11px",
+    lineHeight: 1.6,
+    margin: "18px 0 0"
+  },
+
   error: {
     display: "flex",
     alignItems: "center",
@@ -830,6 +1307,7 @@ const styles = {
     fontSize: "13px",
     marginBottom: "18px"
   },
+
   success: {
     display: "flex",
     alignItems: "center",
@@ -841,6 +1319,7 @@ const styles = {
     fontSize: "13px",
     marginBottom: "18px"
   },
+
   bottomNote: {
     textAlign: "center",
     color: "#A0AEC0",
